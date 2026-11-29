@@ -88,6 +88,7 @@ Thanks buddhi1980!
   .palette-speed .rl { flex: 0 0 auto; }
   .palette-speed .rv { flex: 0 0 30px; }
   #colorSpeed { --accent: #f5e169; }
+  #resScale { --accent: #9fe0ff; }
   .rotate-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .rotate-row button {
     padding: 5px 10px; border-radius: 6px; cursor: pointer;
@@ -255,6 +256,16 @@ Thanks buddhi1980!
     </div>
   </div>
 
+  <div class="row">
+    <div class="head">
+      <span class="lbl">Resolution:</span>
+      <span class="val" id="resScaleVal">100%</span>
+    </div>
+    <input id="resScale" type="range" min="25" max="100" step="1" value="100"
+           aria-label="Render resolution"
+           title="Render resolution: 100% = 1:1 screen pixels; lower for more speed">
+  </div>
+
   <div id="rotatePanel" class="rotate-panel">
     <div class="rotate-row">
       <button id="rotateBtn" type="button" aria-pressed="false"
@@ -372,6 +383,8 @@ Thanks buddhi1980!
   const colorSpeedVal = document.getElementById('colorSpeedVal');
   const bgBrightnessInp = document.getElementById('bgBrightness');
   const bgBrightnessVal = document.getElementById('bgBrightnessVal');
+  const resScaleInp = document.getElementById('resScale');
+  const resScaleVal = document.getElementById('resScaleVal');
   const rotateBtn = document.getElementById('rotateBtn');
   const shareBtn = document.getElementById('shareBtn');
   const rotateState = document.getElementById('rotateState');
@@ -6352,6 +6365,7 @@ void main() {
     wireframeEnabled: false,
     color_speed: 0.000,
     bg_brightness: 1.000,
+    res_scale: 1.000,
     rot_x_speed: 3.0, rot_y_speed: 5.0, rot_z_speed: 7.0,
     off_x: 0.300, off_y: 0.300, off_z: 0.300,
     xeno_alpha: 0.000, xeno_beta: 0.000, xeno_sA: 1.000, xeno_sB: 1.000,
@@ -6765,6 +6779,7 @@ void main() {
 
   /* ---- Interactive FBO scaling + render-on-demand ---- */
   const INTERACTIVE_SCALE = 0.55;
+  const INTERACTIVE_PIXELS = 5e5;
   let interactive = false;
   let offscreen = null;
   let interactionSettleTimer = 0;
@@ -6777,16 +6792,84 @@ void main() {
   let fpsClock = performance.now();
   let lastTickTime = performance.now();
 
-  function resizeCanvas() {
+  /* Render size = CSS viewport x devicePixelRatio x resolution scale.
+     100% means one canvas pixel per screen pixel; 50% halves both axes. */
+  function resolutionTarget() {
     const cssW = Math.max(1, window.innerWidth);
     const cssH = Math.max(1, window.innerHeight);
-    const s = Math.min(1, Math.sqrt(1.5e6 / (cssW * cssH)));
-    const w = Math.max(1, Math.round(cssW * s));
-    const h = Math.max(1, Math.round(cssH * s));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const dpr = window.devicePixelRatio || 1;
+    const scale = clamp(params.res_scale, 0.25, 1);
+    let w = Math.max(1, Math.round(cssW * dpr * scale));
+    let h = Math.max(1, Math.round(cssH * dpr * scale));
+    if (gl) {
+      const maxDims = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+      if (maxDims) {
+        const fit = Math.min(1, maxDims[0] / w, maxDims[1] / h);
+        if (fit < 1) {
+          w = Math.max(1, Math.floor(w * fit));
+          h = Math.max(1, Math.floor(h * fit));
+        }
+      }
+    }
+    return { w, h };
+  }
+
+  function resScaleLabel(scale) {
+    const inv = 1 / Math.max(scale, 1e-9);
+    const rounded = Math.round(inv);
+    return Math.abs(inv - rounded) < 1e-3
+      ? '1:' + rounded
+      : Math.round(scale * 100) + '%';
+  }
+
+  function syncResScale() {
+    const scale = clamp(params.res_scale, 0.25, 1);
+    const t = resolutionTarget();
+    resScaleInp.value = String(Math.round(scale * 100));
+    resScaleVal.textContent = resScaleLabel(scale) + ' · ' + t.w + '×' + t.h;
+    resScaleInp.style.setProperty(
+      '--pct', (((scale - 0.25) / 0.75) * 100).toFixed(1) + '%');
+  }
+
+  resScaleInp.addEventListener('input', () => {
+    const pct = parseFloat(resScaleInp.value);
+    params.res_scale = clamp(isFinite(pct) ? pct / 100 : 1, 0.25, 1);
+    resizeCanvas();
+  });
+  resScaleInp.addEventListener('pointerup', () => resScaleInp.blur());
+
+  function resizeCanvas() {
+    const t = resolutionTarget();
+    if (canvas.width !== t.w || canvas.height !== t.h) {
+      canvas.width = t.w;
+      canvas.height = t.h;
+    }
+    syncResScale();
     needsRender = true;
     requestRender();
   }
+
+  /* devicePixelRatio can change (monitor move / browser zoom) without a
+     resize event; watch it so the backing store keeps matching the screen. */
+  (function watchDevicePixelRatio() {
+    let mq = null;
+    function bind() {
+      if (!window.matchMedia) return;
+      if (mq) {
+        if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+        else if (mq.removeListener) mq.removeListener(onChange);
+      }
+      const dpr = Math.round((window.devicePixelRatio || 1) * 1000) / 1000;
+      mq = window.matchMedia('(resolution: ' + dpr + 'dppx)');
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+    function onChange() {
+      bind();
+      resizeCanvas();
+    }
+    bind();
+  })();
 
   function ensureOffscreen(w, h) {
     if (offscreen && offscreen.w === w && offscreen.h === h) return offscreen;
@@ -8013,6 +8096,7 @@ void main() {
     params.rot_x_speed = 3.0; params.rot_y_speed = 5.0; params.rot_z_speed = 7.0;
     params.color_speed = 0.0; colorShift = 0.0;
     params.bg_brightness = 1.0;
+    params.res_scale = 1.0;
     syncRotSpeeds(); syncColorSpeed(); syncBgBrightness();
     params.off_x = 0.300; params.off_y = 0.300; params.off_z = 0.300;
     params.xeno_alpha = 0.000; params.xeno_beta = 0.000; params.xeno_sA = 1.000; params.xeno_sB = 1.000;
@@ -8262,7 +8346,7 @@ void main() {
     }
     markParamsDirty();
     syncShaderVariants();
-    requestRender();
+    resizeCanvas();
   }
 
   function setFractal(t) {
@@ -8763,6 +8847,7 @@ void main() {
         if (!isFinite(n)) continue;
         if (key === 'color_speed') n = clamp(n, 0, 2);
         else if (key === 'bg_brightness') n = clamp(n, 0, 2);
+        else if (key === 'res_scale') n = clamp(n, 0.25, 1);
         else if (key === 'rot_x_speed' || key === 'rot_y_speed' || key === 'rot_z_speed') {
           n = clamp(n, ROT_MIN, ROT_MAX);
         }
@@ -8802,13 +8887,14 @@ void main() {
     syncRotSpeeds();
     syncColorSpeed();
     syncBgBrightness();
+    syncResScale();
     for (const def of SLIDERS) syncSliderRow(def);
     for (const def of CHECKBOXES) syncSliderRow(def);
     updateSliderVisibility();
     selectEl.value = String(fractalType);
     markParamsDirty();
     syncShaderVariants();
-    requestRender();
+    resizeCanvas();
     return true;
   }
 
@@ -8839,8 +8925,11 @@ void main() {
   function renderFrame() {
     if (pendingProgram) return;
     const w = canvas.width, h = canvas.height;
-    const rw = interactive ? Math.max(1, Math.round(w * INTERACTIVE_SCALE)) : w;
-    const rh = interactive ? Math.max(1, Math.round(h * INTERACTIVE_SCALE)) : h;
+    /* Keep drag/zoom near 0.5 MP regardless of the chosen full-res scale. */
+    const iScale = Math.min(INTERACTIVE_SCALE,
+                            Math.sqrt(INTERACTIVE_PIXELS / (w * h)));
+    const rw = interactive ? Math.max(1, Math.round(w * iScale)) : w;
+    const rh = interactive ? Math.max(1, Math.round(h * iScale)) : h;
     if (interactive) ensureOffscreen(rw, rh);
     if (rw !== lastViewportW || rh !== lastViewportH) {
       gl.viewport(0, 0, rw, rh);
