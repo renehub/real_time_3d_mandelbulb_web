@@ -8004,16 +8004,20 @@ void main() {
 
   function colorSpeedActive() { return params.color_speed > 0.0001; }
 
+  /* Keep animation speeds in wall-clock time even when frames are slow;
+     only cap very long gaps (e.g. a backgrounded tab). */
+  const MAX_ANIM_DT = 1.0;
+
   function updateColorShift(dt) {
     if (!colorSpeedActive()) return;
-    if (dt > 0.15) dt = 0.15;
+    if (dt > MAX_ANIM_DT) dt = MAX_ANIM_DT;
     const mult = PALETTES[paletteIndex].speed || 1;
     colorShift = (colorShift + animationDir * animationSpeed * params.color_speed * mult * dt) % 1.0;
     if (colorShift < 0) colorShift += 1.0;
   }
 
   function updateAnimations(dt) {
-    if (dt > 0.15) dt = 0.15;
+    if (dt > MAX_ANIM_DT) dt = MAX_ANIM_DT;
     let changed = false;
     for (const key of activeAnims) {
       const st = animStates[key];
@@ -8563,7 +8567,7 @@ void main() {
     if (sx === 0 && sy === 0 && sz === 0) return;
     /* Use real frame time so slow frames still advance at the configured
        degrees/second; only cap very long gaps (e.g. a background tab). */
-    const step = Math.min(dt, 1.0) * animationDir * animationSpeed;
+    const step = Math.min(dt, MAX_ANIM_DT) * animationDir * animationSpeed;
     rotXAngle = ((rotXAngle + sx * step) % 360 + 360) % 360;
     rotYAngle = ((rotYAngle + sy * step) % 360 + 360) % 360;
     rotZAngle = ((rotZAngle + sz * step) % 360 + 360) % 360;
