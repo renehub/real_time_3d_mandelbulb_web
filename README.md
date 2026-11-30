@@ -38,8 +38,8 @@ Shortcuts are ignored while typing in text/number inputs. Number-pad digits also
 | **›** | Next fractal |
 | **Auto-rotate** | Toggle auto-rotation |
 | **Fractal dropdown** | Select a fractal |
-| **BG slider** | Background brightness (0 = black, 2 = bright) |
-| **Resolution slider** | Render scale: 100% = 1:1 screen pixels, 50% = half width/height, 25% = quarter. Lower it for faster animation |
+| **Background slider** | Background brightness (0 = black, 2 = bright) |
+| **Resolution slider** | Render scale from 5% to 100% (default 50%): 100% = 1:1 screen pixels, 50% = half width/height. Lower it for faster animation |
 | **Palette/Color slider** | Color palette and color animation speed |
 | **X/Y/Z rotation sliders** | Auto-rotation speeds |
 | **Per-slider animate checkbox + speed** | Enable and tune slider animation |
