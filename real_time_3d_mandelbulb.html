@@ -2,6 +2,7 @@
 <!--
 
 https://github.com/renehub/real_time_3d_mandelbulb_web
+License: GNU GPL-3.0
 
 fractal formulas from: https://github.com/buddhi1980/mandelbulber2/tree/master/mandelbulber2/formula/ui
 Thanks buddhi1980!
@@ -360,7 +361,7 @@ Thanks buddhi1980!
     Pyramid, V2, V3, V6 and V7.
   </div>
 
-  <div class="hint">Drag: Rotate · Wheel: Zoom · R: Reset · H: Pause/Resume · B: Reverse animation · L/Shift+L: Anim speed ÷/×10 · O/Shift+O: ×/÷1.05 · A: Auto-rotate · Q/W: Palette · U: HUD · Z/X: Prev/Next fractal · 0-9 / Shift+0-9: Palette · S: Copy share link · Ctrl/⌘+V: Load link · Animate: slider checkbox (min/max) · Shadows: toggle · Speed: range/sec</div>
+  <div class="hint">Drag: Rotate · Wheel: Zoom · R: Reset · Space: Pause/Resume · B: Reverse animation · L/K: Anim speed ×/÷10 · O/P: ×/÷1.05 · A: Auto-rotate · Q/W: Palette · H: HUD · Z/X: Prev/Next fractal · 0-9 / Shift+0-9: Palette · S: Copy share link · Ctrl/⌘+V: Load link · ,/.: Wireframe/Shadows · Animate: slider checkbox (min/max) · Speed: range/sec</div>
 </div>
 
 <div id="err"></div>
@@ -461,7 +462,6 @@ Thanks buddhi1980!
     { id: 109, group: 'Mandelbulb', name: 'Mandelbulb Sin Cos V3', de: 'mandelbulbSinCosV3DE' },
     { id: 110, group: 'Mandelbulb', name: 'Mandelbulb Sin Cos V4', de: 'mandelbulbSinCosV4DE' },
     { id: 111, group: 'Mandelbulb', name: 'Mandelbulb Tails', de: 'mandelbulbTailsDE' },
-    { id: 112, group: 'Mandelbulb', name: 'Mandelbulb Tails V2', de: 'mandelbulbTailsDE' }, /* identical to 111 */
     { id: 113, group: 'Mandelbulb', name: 'Mandelbulb Vary Power V1', de: 'mandelbulbVaryPowerDE' },
     /* Benesi */
     { id:   1, group: 'Benesi', name: 'Benesi (Julia)', de: 'benesiDE' },
@@ -565,7 +565,7 @@ Thanks buddhi1980!
 
   /* Two variants are exact DE duplicates; share their compiled program to
      avoid a redundant shader compile. */
-  const PROGRAM_ALIAS = { 35: 34, 112: 111 };
+  const PROGRAM_ALIAS = { 35: 34 };
   const FAST_TRAP_FNS = {
     32: ['menger3Fast', 'menger3Trap'],
     34: ['menger4dFast', 'menger4dTrap'],
@@ -695,7 +695,7 @@ uniform vec3  u_ms_symOffset;
 uniform int   u_ms_startD, u_ms_stopD, u_ms_startB, u_ms_stopB;
 uniform float u_ms_sphOffset, u_ms_sphScale;
 uniform int   u_ms_preEnabled, u_ms_asinMode, u_ms_rrMode, u_ms_sqrtRr;
-uniform int   u_ms_swap, u_ms_sphEnabled, u_ms_customDE;
+uniform int   u_ms_swap, u_ms_sphEnabled;
 
 uniform int   u_ax_initQuadray, u_ax_absFirst;
 uniform float u_ax_cadd;
@@ -765,7 +765,7 @@ uniform int   u_s_startX, u_s_stopX, u_s_startY, u_s_stopY, u_s_startZ, u_s_stop
 
 /* Shared Kleinian uniforms (indices 15-31) */
 uniform float u_k_folding, u_k_b;
-uniform float u_k_minR05, u_k_maxR2, u_k_minR2p25;
+uniform float u_k_minR05;
 uniform float u_k_scale1, u_k_scaleA1, u_k_scaleB1, u_k_scaleG1;
 uniform float u_k_tweak, u_k_offset1, u_k_anDEscale, u_k_anDEoff0;
 uniform float u_k_offset0, u_k_offsetA0, u_k_offsetB0, u_k_offsetC0, u_k_offsetD0;
@@ -777,7 +777,7 @@ uniform vec3  u_k_box, u_k_off000, u_k_add000, u_k_offsetA000, u_k_addA000;
 uniform vec3  u_k_add111, u_k_add222, u_k_csize, u_k_offF000;
 uniform vec4  u_k_off1111;
 uniform int   u_k_spheresEnabled;
-uniform int   u_k_int32, u_k_int8X;
+uniform int   u_k_int32;
 
 
 /* Shared Menger uniforms (indices 32-57) */
@@ -796,6 +796,12 @@ const float SQRT_1_3 = 0.57735027;
 const float SQRT_2_3 = 0.81649658;
 const float SQRT_3   = 1.73205081;
 const float SQRT_3_4 = 0.86602540;
+
+/* GLSL ES leaves atan(0.0, 0.0) undefined; use this for any
+   two-argument atan whose operands can both reach zero. */
+float safeAtan(float y, float x) {
+    return (abs(y) + abs(x) > 1e-7) ? atan(y, x) : 0.0;
+}
 
 vec3 rot3D(vec3 v, float aDeg, float bDeg, float gDeg) {
     float a = aDeg * 0.01745329252;
@@ -898,7 +904,7 @@ float mandelbulbIqV2DE(vec3 pos, out float trap) {
             z = mandelbulbPolyPower(z, r_safe, powerMode, rp, wr);
             dr = rp * dr * float(powerMode) + 1.0;
         } else {
-            float wi = (abs(z.x) + abs(z.y) > 1e-7) ? atan(z.x, z.y) : 0.0;
+            float wi = safeAtan(z.x, z.y);
             float wo = acos(clamp(z.z / r_safe, -1.0, 1.0));
             float rp, wr;
             if (powerMode == 2) {
@@ -993,7 +999,7 @@ float mandelbulbDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th0 = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         float rp = pow(r_safe, u_power - 1.0);
         float th = th0 * u_power;
         float ph = ph0 * u_power;
@@ -1107,7 +1113,7 @@ float mandelbulbAbsDE(vec3 pos, out float trap) {
         trapv = min(trapv, r_safe);
         z.z *= u_mb_absA;
         float th0 = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         float rp = pow(r_safe, u_power - 1.0);
         float th = th0 * u_power;
         float ph = ph0 * u_power;
@@ -1136,9 +1142,9 @@ float mandelbulb4DE(vec3 pos, out float trap) {
         dr = rp * dr * u_power + 1.0;
         rp *= r_safe;
 
-        float angZ = atan(z.y, z.x) + u_mb_alpha;
-        float angY = atan(z.z, z.x) + u_mb_beta;
-        float angX = atan(z.z, z.y) + u_mb_gamma;
+        float angZ = safeAtan(z.y, z.x) + u_mb_alpha;
+        float angY = safeAtan(z.z, z.x) + u_mb_beta;
+        float angX = safeAtan(z.z, z.y) + u_mb_gamma;
         float ax = angX * (u_power - 1.0);
         float ay = angY * (u_power - 1.0);
         float az = angZ * (u_power - 1.0);
@@ -1207,9 +1213,9 @@ float mandelbulbAtan2Power2DE(vec3 pos, out float trap) {
         if (u_mb_preZ == 1) z.z = abs(z.z);
         vec3 zz = z*z;
         float lenXY = sqrt(max(zz.x + zz.y, 1e-12));
-        float theta1 = atan(lenXY, z.z);
-        float theta2 = -atan(lenXY, -z.z);
-        float phi = atan(z.y, z.x) * u_mb_phiScale;
+        float theta1 = safeAtan(lenXY, z.z);
+        float theta2 = -safeAtan(lenXY, -z.z);
+        float phi = safeAtan(z.y, z.x) * u_mb_phiScale;
         float rr = dot(z, z);
         float sinth = sin(2.0 * theta1);
         z = vec3(sinth * cos(2.0*phi), sinth * sin(2.0*phi),
@@ -1245,14 +1251,14 @@ float mandelbulbBermarteDE(vec3 pos, out float trap) {
         if (anyPre) z = mix(z, abs(z), preMask);
 
         float th0 = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         th0 *= psA;
         float cth = cos(th0);
         vec3 d = vec3(cth * sin(ph0), cos(ph0) * cth, sin(th0));
         if (anyPostXYZ) d = mix(d, abs(d), postMask);
 
         th0 = asin(clamp(d.z, -1.0, 1.0)) + u_mb_beta;
-        ph0 = atan(d.y, d.x) * psB;
+        ph0 = safeAtan(d.y, d.x) * psB;
         cth = cos(th0);
         float rp = pow(r_safe, p - 1.0);
         float zp = rp * r_safe;
@@ -1286,14 +1292,14 @@ float mandelbulbBermarteFast(vec3 pos) {
         if (anyPre) z = mix(z, abs(z), preMask);
 
         float th0 = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         th0 *= psA;
         float cth = cos(th0);
         vec3 d = vec3(cth * sin(ph0), cos(ph0) * cth, sin(th0));
         if (anyPostXYZ) d = mix(d, abs(d), postMask);
 
         th0 = asin(clamp(d.z, -1.0, 1.0)) + u_mb_beta;
-        ph0 = atan(d.y, d.x) * psB;
+        ph0 = safeAtan(d.y, d.x) * psB;
         cth = cos(th0);
         float rp = pow(r_safe, p - 1.0);
         float zp = rp * r_safe;
@@ -1328,14 +1334,14 @@ float mandelbulbBermarteTrap(vec3 pos) {
         if (anyPre) z = mix(z, abs(z), preMask);
 
         float th0 = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         th0 *= psA;
         float cth = cos(th0);
         vec3 d = vec3(cth * sin(ph0), cos(ph0) * cth, sin(th0));
         if (anyPostXYZ) d = mix(d, abs(d), postMask);
 
         th0 = asin(clamp(d.z, -1.0, 1.0)) + u_mb_beta;
-        ph0 = atan(d.y, d.x) * psB;
+        ph0 = safeAtan(d.y, d.x) * psB;
         cth = cos(th0);
         float rp = pow(r_safe, p - 1.0);
         z = (rp * r_safe) * vec3(cth * sin(ph0), cos(ph0) * cth, sin(th0));
@@ -1363,10 +1369,10 @@ float mandelbulbEyeDE(vec3 pos, out float trap) {
         vec3 zz = z*z;
         float rr = zz.x + zz.y + zz.z;
         float temp = sqrt(max(zz.x + zz.y, 1e-12));
-        float theta1 = atan(temp, z.z) * u_mb_eyeB;
-        float theta2 = atan(temp, -z.z) * u_mb_eyeC;
-        float phi1 = atan(z.y, z.x) * u_mb_phiScale;
-        float phi2 = atan(-z.y, z.x);
+        float theta1 = safeAtan(temp, z.z) * u_mb_eyeB;
+        float theta2 = safeAtan(temp, -z.z) * u_mb_eyeC;
+        float phi1 = safeAtan(z.y, z.x) * u_mb_phiScale;
+        float phi2 = safeAtan(-z.y, z.x);
         phi1 += phi2;
         temp = rr * sin(theta1 + theta2);
         z = vec3(temp * cos(phi1), temp * sin(phi1), rr * cos(theta1 + theta2));
@@ -1389,7 +1395,7 @@ float mandelbulbJuliabulbDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = (asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta) * u_power * u_mb_sA;
-        float ph = (atan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
+        float ph = (safeAtan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
         float rp = pow(r_safe, u_power - 1.0);
         dr = rp * dr * u_power + 1.0;
         rp *= r_safe;
@@ -1411,14 +1417,14 @@ float mandelbulbKaliDE(vec3 pos, out float trap) {
         trapv = min(trapv, r_safe);
         float p = max(u_power, 1.0);
         float th = acos(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph = atan(z.y, z.x) + u_mb_alpha;
+        float ph = safeAtan(z.y, z.x) + u_mb_alpha;
         th *= p * u_mb_sA;
         float sinth = sin(th);
         z = vec3(sinth*cos(ph), sin(ph)*sinth, cos(th)) * r_safe;
         if (z.x*z.x + z.y*z.y < 1e-18) { z.y = z.z*z.z; z.z = 0.0; }
 
         th = acos(clamp(z.z/max(length(z),1e-6), -1.0, 1.0)) + u_mb_beta;
-        ph = atan(z.y, z.x) * p * u_mb_sB;
+        ph = safeAtan(z.y, z.x) * p * u_mb_sB;
         float rp = pow(r_safe, p - 1.0);
         float zp = rp * r_safe;
         sinth = sin(th);
@@ -1440,12 +1446,12 @@ float mandelbulbKaliMultiDE(vec3 pos, out float trap) {
         trapv = min(trapv, r_safe);
         float p = max(u_power, 1.0);
         float th = asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph = atan(z.y, z.x) + u_mb_alpha;
+        float ph = safeAtan(z.y, z.x) + u_mb_alpha;
         th *= p * u_mb_sA;
         float cth = cos(th);
         z = vec3(cth*cos(ph), sin(ph)*cth, sin(th)) * r_safe;
         th = asin(clamp(z.z/max(length(z),1e-6), -1.0, 1.0)) + u_mb_beta;
-        ph = atan(z.y, z.x) * p * 0.5 * u_mb_sB;
+        ph = safeAtan(z.y, z.x) * p * 0.5 * u_mb_sB;
         float rp = pow(r_safe, p - 1.0);
         float zp = rp * r_safe;
         cth = cos(th);
@@ -1470,8 +1476,8 @@ float mandelbulbKosalosDE(vec3 pos, out float trap) {
         float tweak = u_mb_kosTweak * 0.01 / (length(diff) + 0.001);
         tweak = 1.0 - tweak;
         float xyL = sqrt(z.x*z.x + z.y*z.y);
-        float theta = atan(xyL * tweak, z.z);
-        float phi = atan(z.y, z.x) * u_power;
+        float theta = safeAtan(xyL * tweak, z.z);
+        float phi = safeAtan(z.y, z.x) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
         float pwr = rp * r_safe;
         float ss = sin(theta * u_power) * pwr;
@@ -1497,8 +1503,8 @@ float mandelbulbKosalosV2DE(vec3 pos, out float trap) {
         float tweak = u_mb_kosTweak * 0.01 / (length(diff) + 0.001);
         tweak = 1.0 - tweak;
         float xyL = sqrt(z.x*z.x + z.y*z.y);
-        float theta = (atan(xyL * tweak, z.z) + u_mb_beta) * u_power;
-        float phi = atan(z.y, z.x) * u_power;
+        float theta = (safeAtan(xyL * tweak, z.z) + u_mb_beta) * u_power;
+        float phi = safeAtan(z.y, z.x) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
         float pwr = rp * r_safe;
         z += vec3(sin(theta)*pwr*cos(phi), sin(theta)*pwr*sin(phi), pwr*cos(theta)) + pos;
@@ -1520,7 +1526,7 @@ float mandelbulbLambdaDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th0 = u_mb_beta + asin(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph0 = u_mb_alpha + atan(z.y, z.x);
+        float ph0 = u_mb_alpha + safeAtan(z.y, z.x);
         float rpBase = pow(r_safe, u_power - 1.0);
         float rp = rpBase * r_safe;
         float th = th0 * u_power;
@@ -1548,7 +1554,7 @@ float mandelbulbMultiDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = (asin(clamp(z.x/r_safe, -1.0, 1.0)) + u_mb_beta) * u_power * u_mb_sA;
-        float ph = (atan(z.y, z.z) + u_mb_alpha) * u_power * u_mb_sB;
+        float ph = (safeAtan(z.y, z.z) + u_mb_alpha) * u_power * u_mb_sB;
         float rp = pow(r_safe, u_power - 1.0);
         dr = rp * dr * u_power + 1.0;
         rp *= r_safe;
@@ -1569,7 +1575,7 @@ float mandelbulbMulti2DE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = (asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta) * u_power * u_mb_sA;
-        float ph = (atan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
+        float ph = (safeAtan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
         float rp = pow(r_safe, u_power - 1.0);
         dr = rp * dr * u_power + 1.0;
         rp *= r_safe;
@@ -1591,7 +1597,7 @@ float mandelbulbPlusZDE(vec3 pos, out float trap) {
         trapv = min(trapv, r_safe);
         float p = max(u_mb_plusPower, 1.0);
         float theta = (asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta) * p;
-        float phi = (atan(z.y, z.x) + u_mb_alpha) * p;
+        float phi = (safeAtan(z.y, z.x) + u_mb_alpha) * p;
         float rp = pow(r_safe, p - 1.0);
         dr = rp * dr * p + 1.0;
         rp *= r_safe;
@@ -1671,9 +1677,9 @@ float mandelbulbPow2V3DE(vec3 pos, out float trap) {
         dr *= abs(u_mb_p3ScaleA);
         dr = dr * 2.0 * max(length(z), 1e-6) + 1.0;
         float rr = z.x*z.x + z.y*z.y;
-        float theta = atan(z.z, sqrt(max(rr, 1e-12)));
+        float theta = safeAtan(z.z, sqrt(max(rr, 1e-12)));
         rr += z.z*z.z;
-        float phi = atan(z.y, z.x);
+        float phi = safeAtan(z.y, z.x);
         float phiPow = 2.0*phi + 3.14159265359;
         float thetaPow = theta + 4.71238898038;
         float rn = rr * sin(thetaPow);
@@ -1700,7 +1706,7 @@ float mandelbulbPow2V4DE(vec3 pos, out float trap) {
         float cosTheta = v.x*w.x + v.y*w.y;
         float cosTheta2 = cosTheta;
         cosTheta = cosTheta*cosTheta2 - v.z*v.z;
-        float sinTheta = v.z*cosTheta2 + v.z*cosTheta;
+        float sinTheta = 2.0*v.z*cosTheta2;
         z = r_safe*r_safe * vec3(cosPhi*cosTheta, sinPhi*cosTheta, sinTheta);
         z.z *= u_mb_p4ScaleZ;
         z *= u_mb_p4ScaleA;
@@ -1722,7 +1728,7 @@ float mandelbulbPower1234DE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th0 = asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta;
-        float ph0 = atan(z.y, z.x) + u_mb_alpha;
+        float ph0 = safeAtan(z.y, z.x) + u_mb_alpha;
         vec3 new1 = z;
         float rp = r_safe;
         float p2 = rp * rp;
@@ -1767,7 +1773,7 @@ float mandelbulbPupukuDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = (asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta) * u_power * u_mb_sA;
-        float ph = (atan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
+        float ph = (safeAtan(z.y, z.x) + u_mb_alpha) * u_power * u_mb_sB;
         float rp = pow(r_safe, u_power - 1.0);
         dr = rp * dr * abs(u_power) + 1.0;
         rp *= r_safe;
@@ -1896,7 +1902,7 @@ float mandelbulbQuatDE(vec3 pos, out float trap) {
         float r2 = max(length(z), 1e-6);
         float p = max(u_power, 1.0);
         float th = (u_mb_beta + asin(clamp(z.z/r2, -1.0, 1.0))) * p;
-        float ph = (u_mb_alpha + atan(z.y, z.z)) * p;
+        float ph = (u_mb_alpha + safeAtan(z.y, z.z)) * p;
         float rp = pow(r2, p - 1.0);
         dr = rp * dr * p + 1.0;
         rp *= r2;
@@ -1917,7 +1923,7 @@ float mandelbulbSinCosDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = asin(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.y, z.x);
+        float ph = safeAtan(z.y, z.x);
         th = (th + u_mb_beta) * u_power;
         ph = (ph + u_mb_alpha) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
@@ -1941,7 +1947,7 @@ float mandelbulbSinCosV2DE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = acos(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.y, z.x);
+        float ph = safeAtan(z.y, z.x);
         th = (th + u_mb_beta) * u_power;
         ph = (ph + u_mb_alpha) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
@@ -1965,7 +1971,7 @@ float mandelbulbSinCosV3DE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = asin(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.x, z.y);
+        float ph = safeAtan(z.x, z.y);
         th = (th + u_mb_beta) * u_power;
         ph = (ph + u_mb_alpha) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
@@ -1989,7 +1995,7 @@ float mandelbulbSinCosV4DE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = acos(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.z, z.x);
+        float ph = safeAtan(z.z, z.x);
         th = (th + u_mb_beta) * u_power;
         ph = (ph + u_mb_alpha) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
@@ -2013,36 +2019,7 @@ float mandelbulbTailsDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trapv = min(trapv, r_safe);
         float th = asin(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.y, z.x);
-        th = (th + u_mb_beta) * u_power;
-        ph = (ph + u_mb_alpha) * u_power;
-        float rp = pow(r_safe, u_power - 1.0);
-        dr = rp * dr * u_power + 1.0;
-        rp *= r_safe;
-        float cth = cos(th);
-        z = vec3(cth*cos(ph), cth*sin(ph), sin(th)) * rp;
-        z.z *= u_mb_zScale;
-        float temp = 1.0 / max(dot(z, z), 1e-12);
-        vec3 t = vec3(-z.x, z.y, -z.z) * temp;
-        dr += 1.0 / max(dr, 1e-9);
-        z = (z + t) * u_mb_tailScale + pos;
-        dr *= abs(u_mb_tailScale);
-    }
-    trap = trapv;
-    float r = max(length(z), 1e-6);
-    return 0.5 * log(r) * r / max(dr, 1e-6);
-}
-
-/* ===================== Mandelbulb Tails V2 ===================== */
-float mandelbulbTailsV2DE(vec3 pos, out float trap) {
-    vec3 z = pos; float dr = 1.0; float trapv = max(length(z), 1e-6);
-    for (int i = 0; i < u_max_iter; i++) {
-        float r = length(z);
-        if (r > u_bailout) break;
-        float r_safe = max(r, 1e-6);
-        trapv = min(trapv, r_safe);
-        float th = asin(clamp(z.z/r_safe, -1.0, 1.0));
-        float ph = atan(z.y, z.x);
+        float ph = safeAtan(z.y, z.x);
         th = (th + u_mb_beta) * u_power;
         ph = (ph + u_mb_alpha) * u_power;
         float rp = pow(r_safe, u_power - 1.0);
@@ -2072,7 +2049,7 @@ float mandelbulbVaryPowerDE(vec3 pos, out float trap) {
         trapv = min(trapv, r_safe);
         float p = u_power + u_mb_varPower * float(i) / max(float(u_max_iter - 1), 1.0);
         float th = (asin(clamp(z.z/r_safe, -1.0, 1.0)) + u_mb_beta) * p;
-        float ph = (atan(z.y, z.x) + u_mb_alpha) * p;
+        float ph = (safeAtan(z.y, z.x) + u_mb_alpha) * p;
         float rp = pow(r_safe, p - 1.0);
         dr = rp * dr * p + 1.0;
         rp *= r_safe;
@@ -2123,7 +2100,7 @@ float xenodreambuieDE(vec3 pos, out float trap) {
         float r_safe = max(r, 1e-6);
         trap = min(trap, r_safe);
         float th = (asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_xeno_beta) * u_power * u_xeno_sA;
-        float ph = (atan(z.y, z.x) + u_xeno_alpha) * u_power * u_xeno_sB;
+        float ph = (safeAtan(z.y, z.x) + u_xeno_alpha) * u_power * u_xeno_sB;
         float rp = pow(r_safe, u_power - u_xeno_expOff);
         dr = rp * dr * abs(u_power) + 1.0;
         float ct = cos(th);
@@ -2153,7 +2130,7 @@ float xenodreambuieV1DE(vec3 pos, out float trap) {
         dr = rp * dr * u_power + 1.0;
         rp *= r_safe;
 
-        float th = (atan(z.y, z.x) + u_xeno_beta) * u_power;
+        float th = (safeAtan(z.y, z.x) + u_xeno_beta) * u_power;
         float ph = acos(clamp(z.z / r_safe, -1.0, 1.0)) + u_xeno_alpha;
         if (abs(ph) > 0.5 * 3.14159265358979)
             ph = sign(ph) * 3.14159265358979 - ph;
@@ -2182,7 +2159,7 @@ float xenodreambuieV3DE(vec3 pos, out float trap) {
 
         float t = asin(clamp(z.z / r_safe, -1.0, 1.0)) + u_xeno_beta;
         float th = t * u_power * u_xeno_sA;
-        float ph = (atan(z.y, z.x) + u_xeno_alpha) * u_power * u_xeno_sB;
+        float ph = (safeAtan(z.y, z.x) + u_xeno_alpha) * u_power * u_xeno_sB;
 
         float rp = pow(r_safe, u_power - u_xeno_expOff);
         dr = rp * dr * abs(u_power) + u_xeno_deOff;
@@ -2445,13 +2422,13 @@ float msltoeToroidalDE(vec3 pos, out float trap) {
         else {
             float tB = temp;
             if (u_ms_rrMode == 1 && i >= u_ms_startB && i < u_ms_stopB) tB = (u_ms_sqrtRr == 0) ? rr : sqrt(rr);
-            phi = atan(z.z, max(tB, 1e-9));
+            phi = safeAtan(z.z, max(tB, 1e-9));
         }
         float rBlend = rT + (aux_r - rT) * u_ms_offsetR;
         float rp = pow(max(rBlend, 1e-9), u_ms_power - 1.0) * invScaleB;
         dr = rp * dr * powerOff + 1.0;
         rp *= rBlend;
-        float theta = atan(z.y, z.x) * u_ms_power;
+        float theta = safeAtan(z.y, z.x) * u_ms_power;
         phi *= u_ms_phiPower;
         float ct = cos(theta), st = sin(theta);
         float cph = cos(phi), sph = sin(phi);
@@ -2508,7 +2485,7 @@ float msltoeV1DE(vec3 pos, out float trap) {
         float rr2 = rr * rr;
         float rp = rr2 * rr2;
         phi *= u_ms_phiPower;
-        float theta = atan(z.y, z.x) * u_ms_power;
+        float theta = safeAtan(z.y, z.x) * u_ms_power;
         float ct = cos(theta), st = sin(theta);
         float cp = cos(phi), sp = sin(phi);
         float ring = r1 + rp * cp;
@@ -3722,7 +3699,7 @@ float kleinianPseudoDE(vec3 pos, out float trap) {
 float kleinianPseudoFast(vec3 pos) {
     vec3 z = pos;
     float dr = 1.0;
-    float zz;
+    float zz = dot(z, z);
     vec3 csize = u_k_csize;
     vec3 negCsize = -csize;
     float minR05 = u_k_minR05;
@@ -3823,7 +3800,7 @@ float kleinianPseudoTrap(vec3 pos) {
 float kleinianMod1Fast(vec3 pos) {
     vec3 z = pos;
     float dr = 1.0;
-    float zz;
+    float zz = dot(z, z);
     vec3 csize = u_k_csize;
     vec3 negCsize = -csize;
     float minR05 = u_k_minR05;
@@ -3935,7 +3912,7 @@ float kleinianMod1Trap(vec3 pos) {
 float kleinianMod3Fast(vec3 pos) {
     vec3 z = pos;
     float dr = 1.0;
-    float zz;
+    float zz = dot(z, z);
     vec3 csize = u_k_csize;
     vec3 negCsize = -csize;
     float minR05 = u_k_minR05;
@@ -4030,7 +4007,7 @@ float kleinianMod3Trap(vec3 pos) {
 float kleinianMod4Fast(vec3 pos) {
     vec3 z = pos;
     float dr = 1.0;
-    float zz;
+    float zz = dot(z, z);
     vec3 csize = u_k_csize;
     float minR05 = u_k_minR05;
     float tweak = u_k_tweak;
@@ -4127,7 +4104,7 @@ float kleinianMod4Trap(vec3 pos) {
 float kleinian4dFast(vec3 pos) {
     vec4 z = vec4(pos, 0.0);
     float dr = 1.0;
-    float zz;
+    float zz = dot(z, z);
     vec4 off = u_k_off1111;
     float scale1 = u_k_scale1;
     float tweak = u_k_tweak;
@@ -5372,7 +5349,8 @@ float mengerPolyFoldDE(vec3 pos, out float trap) {
         trap2 = min(trap2, dot(z, z));
         z.x = abs(z.x);
         float psi = 3.14159265359 / float(max(u_m_int8X, 1));
-        psi = abs(cFmod(atan(z.y / z.x) + psi, 2.0 * psi) - psi);
+        float ang = safeAtan(z.y, z.x);
+        psi = abs(cFmod(ang + psi, 2.0 * psi) - psi);
         float len = sqrt(z.x * z.x + z.y * z.y);
         z.x = cos(psi) * len;
         z.y = sin(psi) * len;
@@ -5875,18 +5853,28 @@ float sceneDE(vec3 p, out float trap) {
 const int   SHADOW_MAX_STEPS = 16;
 const float SHADOW_MAX_T     = 1.0;
 float shadowMarch(vec3 startP, vec3 lightDir, float eps) {
-    float t = max(0.02, eps * 4.0);
+    /* Scale the near-surface offset and minimum step with the render
+       epsilon so close-up views do not step over thin occluders. */
+    float t = max(eps * 4.0, 1e-6);
     float tMax = SHADOW_MAX_T;
     float b = dot(startP, lightDir);
     float c = dot(startP, startP) - u_boundR * u_boundR;
     float disc = b * b - c;
-    if (disc > 0.0) {
+    if (c > 0.0) {
+        /* startP was nudged outside the bounding sphere: only march when
+           the light ray actually re-enters it. */
+        if (b >= 0.0 || disc <= 0.0) return 1.0;
+        float exitT = -b + sqrt(disc);
+        if (exitT <= 0.0) return 1.0;
+        tMax = min(tMax, exitT);
+    } else if (disc > 0.0) {
         float exitT = -b + sqrt(disc);
         if (exitT > 0.0) tMax = min(tMax, exitT);
     }
     float res = 1.0;
     float dummy;
     for (int i = 0; i < SHADOW_MAX_STEPS; i++) {
+        if (t >= tMax) break;
         vec3 q = startP + lightDir * t;
 #ifdef FAST_MARCH_TRAP
         float d = sceneFastDE(q);
@@ -5896,8 +5884,7 @@ float shadowMarch(vec3 startP, vec3 lightDir, float eps) {
         if (d < eps) return 0.0;
         res = min(res, 8.0 * d / t);
         if (res < 0.01) return 0.0;
-        t += max(0.01, d);
-        if (t > tMax) break;
+        t += max(d, eps * 0.5);
     }
     return clamp(res, 0.0, 1.0);
 }
@@ -6106,8 +6093,8 @@ void main() {
   }
 
   /* Shader prefix, suffix, and the DE function lookup are identical for all
-     114 variants. Build them once at startup instead of rescanning the full
-     shader source for every uncached fractal. */
+     fractal variants. Build them once at startup instead of rescanning the
+     full shader source for every uncached fractal. */
   const SCENE_DE_MARKER = 'float sceneDE(vec3 p, out float trap) {';
   const SCENE_DE_START = FRAG_SHADER.indexOf(SCENE_DE_MARKER);
   if (SCENE_DE_START < 0) throw new Error('sceneDE insertion marker not found');
@@ -6392,7 +6379,7 @@ void main() {
     ms_startD: 0, ms_stopD: 32, ms_startB: 0, ms_stopB: 32,
     ms_sphOffset: 0.000, ms_sphScale: 1.000,
     ms_preEnabled: false, ms_asinMode: false, ms_rrMode: false, ms_sqrtRr: false,
-    ms_swap: false, ms_sphEnabled: false, ms_customDE: false,
+    ms_swap: false, ms_sphEnabled: false,
     ax_initQuadray: false, ax_absFirst: false,
     ax_cadd: -1.300,
     ax_offX: 0.000, ax_offY: 0.000, ax_offZ: 0.000, ax_offW: 0.000,
@@ -6537,7 +6524,7 @@ void main() {
 
     /* Kleinian shared (15-31) */
     k_folding: 2.000, k_b: 0.000,
-    k_minR05: 0.500, k_minR2p25: 0.250, k_maxR2: 1.000,
+    k_minR05: 0.500,
     k_scale1: 1.000, k_scaleA1: 1.000, k_scaleB1: 1.000, k_scaleG1: 1.000,
     k_scale2: 2.000, k_scaleA2: 2.000, k_scale1p1: 1.100,
     k_scaleF1: 1.000, k_scale3: 3.000,
@@ -6546,7 +6533,7 @@ void main() {
     k_offset0: 0.000, k_offsetA0: 0.000, k_offsetA1: 1.000,
     k_offsetB0: 0.000, k_offsetC0: 0.000, k_offsetD0: 0.000,
     k_offsetR0: 0.000, k_offset02: 0.200,
-    k_int32: 32, k_int8X: 8,
+    k_int32: 32,
     k_add0777X: 0.700, k_add0777Y: 0.700, k_add0777Z: 0.700,
     k_add000X: 0.000, k_add000Y: 0.000, k_add000Z: 0.000,
     k_offsetA000X: 0.000, k_offsetA000Y: 0.000, k_offsetA000Z: 0.000,
@@ -7189,8 +7176,6 @@ void main() {
     { key:'k_folding',         label:'foldingValue', min:0.1, max:4.0, step:0.001, accent:'#ffaf5f', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_b',               label:'transformCommon.offset', min:-1.0, max:1.0, step:0.001, accent:'#ffaf5f', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_minR05',          label:'minR05', min:0.01, max:1.5, step:0.001, accent:'#ffc040', fractal:'kleinian', fmt:v=>v.toFixed(3) },
-    { key:'k_minR2p25',        label:'minR2p25', min:0.01, max:1.0, step:0.001, accent:'#e2a0ff', fractal:'kleinian', fmt:v=>v.toFixed(3) },
-    { key:'k_maxR2',           label:'maxR2d1', min:0.01, max:2.0, step:0.001, accent:'#c0e0ff', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_scale1',          label:'scale1', min:-3.0, max:3.0, step:0.001, accent:'#82e69b', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_scaleA1',         label:'scaleA1', min:-3.0, max:3.0, step:0.001, accent:'#a9ffb3', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_scaleB1',         label:'scaleB1', min:-2.0, max:2.0, step:0.001, accent:'#ff7896', fractal:'kleinian', fmt:v=>v.toFixed(3) },
@@ -7213,7 +7198,6 @@ void main() {
     { key:'k_offsetR0',        label:'offsetR0', min:0.0, max:1.0, step:0.001, accent:'#ff9fcf', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_offset02',        label:'offset02', min:0.01, max:1.0, step:0.001, accent:'#e2a0ff', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_int32',           label:'int32 (mod6 inner)', min:1, max:32, step:1, accent:'#64e1e1', fractal:'kleinian', fmt:v=>String(Math.round(v)) },
-    { key:'k_int8X',           label:'int8X', min:1, max:16, step:1, accent:'#64e1e1', fractal:'kleinian', fmt:v=>String(Math.round(v)) },
     { key:'k_add0777X',        label:'additionConstant0777.x', min:0.0, max:2.0, step:0.001, accent:'#ff8080', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_add0777Y',        label:'additionConstant0777.y', min:0.0, max:2.0, step:0.001, accent:'#80e080', fractal:'kleinian', fmt:v=>v.toFixed(3) },
     { key:'k_add0777Z',        label:'additionConstant0777.z', min:0.0, max:2.0, step:0.001, accent:'#8080ff', fractal:'kleinian', fmt:v=>v.toFixed(3) },
@@ -7433,7 +7417,6 @@ void main() {
     { key:'ms_sqrtRr', label:'sqrt(rr xy) mode', accent:'#82e69b', fractal:4 },
     { key:'ms_swap', label:'swap', accent:'#ff7896', fractal:4 },
     { key:'ms_sphEnabled', label:'Spherical offset enabled', accent:'#c8e0ff', fractal:4 },
-    { key:'ms_customDE', label:'customDE', accent:'#e0b0ff', fractal:4 },
     { key:'ax_initQuadray', label:'initial z = quadray z', accent:'#ffac70', fractal:6 },
     { key:'ax_absFirst', label:'abs()', accent:'#c8e0ff', fractal:6 },
     { key:'b_prismEnabled', label:'Prism Shape enabled', accent:'#ffc040', fractal:7 },
@@ -7525,7 +7508,7 @@ void main() {
     's4_rotA','s4_rotB','s4_rotG',
     's4d_startC','s4d_stopC','s4d_rotA1','s4d_rotB1','s4d_rotC1',
     's4d_rotA2','s4d_rotB2','s4d_rotC2','s4d_startR','s4d_stopR',
-    'k_int32','k_int8X'
+    'k_int32'
   ]);
 
   function refreshSlider(def) {
@@ -7840,7 +7823,6 @@ void main() {
     109: 'Mandelbulb Sin Cos V3 — swapped-angle trigonometric bulb.',
     110: 'Mandelbulb Sin Cos V4 — alternate-plane trigonometric bulb.',
     111: 'Mandelbulb Tails — trig bulb with the tails inversion.',
-    112: 'Mandelbulb Tails V2 — tails inversion with an alternate phi.',
     113: 'Mandelbulb Vary Power V1 — power swept across the iteration range.'
   };
 
@@ -7893,8 +7875,8 @@ void main() {
     if (fd === 'mb105') return t === 105;
     if (fd === 'mb106') return t === 106;
     if (fd === 'mb-angle') return t === 90 || t === 91 || t === 92 || t === 96 || t === 97 || t === 103 || t === 104;
-    if (fd === 'mb-zscale') return t === 98 || (t >= 107 && t <= 112);
-    if (fd === 'mb-tail') return t === 111 || t === 112;
+    if (fd === 'mb-zscale') return t === 98 || (t >= 107 && t <= 111);
+    if (fd === 'mb-tail') return t === 111;
     if (fd === 'mb-plus') return t === 98;
     if (fd === 'mb-kos') return t === 93 || t === 94;
     if (fd === 'mb-lambda') return t === 95;
@@ -8022,6 +8004,7 @@ void main() {
     for (const key of activeAnims) {
       const st = animStates[key];
       if (!st || !st.enabled || st.speed <= 0) continue;
+      if (!animationRowVisible(key)) continue;
       const def = ui[key].def;
       st.pos += st.dir * st.speed * animationSpeed * dt;
       if (st.pos >= 1) { st.pos = 1; st.dir = -1; }
@@ -8065,22 +8048,28 @@ void main() {
         return 1.0;
       }
     }
+    if (key === 'max_iter') return (t === 3 || t === 60) ? 3 : 32;
+    if (key === 'off_x' || key === 'off_y' || key === 'off_z') {
+      /* IQ Pow8 is canonical at zero; the Julia variants share 0.3. */
+      if (t === 58) return 0.0;
+      if (t === 1 || t === 90) return 0.300;
+    }
     return null;
   }
 
-  /* Per-fractal defaults applied both when selecting a fractal and on reset. */
+  /* Per-fractal defaults applied both when selecting a fractal and on reset.
+     Parameters without an override fall back to their global defaults so
+     values cannot leak between fractals. */
   function applyFractalDefaults(t) {
-    const bailout = fractalDefaultValue(t, 'bailout');
-    if (bailout !== null) params.bailout = bailout;
-
-    const abX = fractalDefaultValue(t, 'ab_addX');
-    if (abX !== null) {
-      params.ab_addX = abX;
-      params.ab_addY = fractalDefaultValue(t, 'ab_addY');
-      params.ab_addZ = fractalDefaultValue(t, 'ab_addZ');
-      return true;
+    const pick = k => {
+      const v = fractalDefaultValue(t, k);
+      return v !== null ? v : PARAM_DEFAULTS[k];
+    };
+    for (const k of ['bailout', 'max_iter',
+                     'ab_addX', 'ab_addY', 'ab_addZ',
+                     'off_x', 'off_y', 'off_z']) {
+      params[k] = pick(k);
     }
-    return false;
   }
 
   function resetAll() {
@@ -8133,7 +8122,7 @@ void main() {
     params.ms_sphOffset = 0.000; params.ms_sphScale = 1.000;
     params.ms_preEnabled = false; params.ms_asinMode = false;
     params.ms_rrMode = false; params.ms_sqrtRr = false;
-    params.ms_swap = false; params.ms_sphEnabled = false; params.ms_customDE = false;
+    params.ms_swap = false; params.ms_sphEnabled = false;
     params.ax_initQuadray = false; params.ax_absFirst = false;
     params.ax_cadd = -1.300;
     params.ax_offX = 0.000; params.ax_offY = 0.000; params.ax_offZ = 0.000; params.ax_offW = 0.000;
@@ -8285,7 +8274,7 @@ void main() {
 
     /* Kleinian shared defaults */
     params.k_folding = 2.000; params.k_b = 0.000;
-    params.k_minR05 = 0.500; params.k_minR2p25 = 0.250; params.k_maxR2 = 1.000;
+    params.k_minR05 = 0.500;
     params.k_scale1 = 1.000; params.k_scaleA1 = 1.000;
     params.k_scaleB1 = 1.000; params.k_scaleG1 = 1.000;
     params.k_scale2 = 2.000; params.k_scaleA2 = 2.000; params.k_scale1p1 = 1.100;
@@ -8295,7 +8284,7 @@ void main() {
     params.k_offset0 = 0.000; params.k_offsetA0 = 0.000; params.k_offsetA1 = 1.000;
     params.k_offsetB0 = 0.000; params.k_offsetC0 = 0.000; params.k_offsetD0 = 0.000;
     params.k_offsetR0 = 0.000; params.k_offset02 = 0.200;
-    params.k_int32 = 32; params.k_int8X = 8;
+    params.k_int32 = 32;
     params.k_add0777X = 0.700; params.k_add0777Y = 0.700; params.k_add0777Z = 0.700;
     params.k_add000X = 0.000; params.k_add000Y = 0.000; params.k_add000Z = 0.000;
     params.k_offsetA000X = 0.000; params.k_offsetA000Y = 0.000; params.k_offsetA000Z = 0.000;
@@ -8343,28 +8332,27 @@ void main() {
         }
       }
     }
-    for (const def of CHECKBOXES) {
-      const rec = ui[def.key];
-      if (hudVisible && rec.row.style.display !== 'none') syncSliderRow(def);
-    }
+    for (const def of CHECKBOXES) syncSliderRow(def);
     markParamsDirty();
     syncShaderVariants();
     resizeCanvas();
   }
 
   function setFractal(t) {
-    fractalType = t | 0;
-    if (!activateProgram(fractalType)) return;
-    const abAddChanged = applyFractalDefaults(fractalType);
-    if (abAddChanged) {
-      for (const k of ['ab_addX', 'ab_addY', 'ab_addZ']) {
-        if (ui[k]) { ui[k].input.value = params[k]; refreshSlider(ui[k].def); }
-      }
+    const id = t | 0;
+    if (!activateProgram(id)) {
+      selectEl.value = String(fractalType);
+      return;
     }
+    fractalType = id;
+    applyFractalDefaults(fractalType);
     selectEl.value = String(fractalType);
-    if (ui.bailout) {
-      ui.bailout.input.value = params.bailout;
-      refreshSlider(ui.bailout.def);
+    for (const key of ['bailout', 'max_iter', 'ab_addX', 'ab_addY', 'ab_addZ',
+                       'off_x', 'off_y', 'off_z']) {
+      const rec = ui[key];
+      if (!rec) continue;
+      rec.input.value = params[key];
+      refreshSlider(rec.def);
     }
     updateSliderVisibility();
     markParamsDirty();
@@ -8427,7 +8415,7 @@ void main() {
     beginInteraction();
   }, { passive: false });
 
-  /* --- Keyboard shortcuts (H/U/R/0-9 palettes) with typing-input guard --- */
+  /* --- Keyboard shortcuts (Space/H/R/0-9 palettes) with typing-input guard --- */
   function isTypingTarget(t) {
     if (!t) return false;
     if (t.tagName === 'TEXTAREA') return true;
@@ -8436,13 +8424,40 @@ void main() {
     return typing.includes((t.type || '').toLowerCase());
   }
 
+  function setCheckboxParam(key, on) {
+    params[key] = !!on;
+    const rec = ui[key];
+    if (rec) {
+      rec.input.checked = params[key];
+      if (rec.val) rec.val.textContent = params[key] ? 'on' : 'off';
+    }
+    markParamsDirty();
+    syncShaderVariants();
+    requestRender();
+  }
+
   window.addEventListener('keydown', e => {
     if (isTypingTarget(e.target)) return;       // user is typing a value
     if (e.ctrlKey || e.metaKey || e.altKey) return;   // don't steal OS shortcuts
     const k = e.key.toLowerCase();
 
-    if (k === 'h') {
+    if (e.code === 'Space' || k === ' ') {
       if (!e.repeat) setPaused(!paused);
+      e.preventDefault();
+    } else if (k === 'h') {
+      const hidden = hudEl.classList.toggle('hidden');
+      if (!hidden) {
+        for (const def of SLIDERS) {
+          const rec = ui[def.key];
+          if (!rec || rec.row.style.display === 'none') continue;
+          syncSliderRow(def);
+        }
+        for (const def of CHECKBOXES) {
+          const rec = ui[def.key];
+          if (!rec || rec.row.style.display === 'none') continue;
+          syncSliderRow(def);
+        }
+      }
       e.preventDefault();
     } else if (k === 'b') {
       if (!e.repeat) {
@@ -8464,20 +8479,22 @@ void main() {
       if (!e.repeat) setPalette(paletteIndex + 1);
       e.preventDefault();
     } else if (k === 'l') {
-      if (!e.repeat) scaleAnimationSpeed(e.shiftKey ? 10 : 0.1);
+      if (!e.repeat) scaleAnimationSpeed(10);
+      e.preventDefault();
+    } else if (k === 'k') {
+      if (!e.repeat) scaleAnimationSpeed(0.1);
       e.preventDefault();
     } else if (k === 'o') {
-      if (!e.repeat) scaleAnimationSpeed(e.shiftKey ? 1 / 1.05 : 1.05);
+      if (!e.repeat) scaleAnimationSpeed(1.05);
       e.preventDefault();
-    } else if (k === 'u') {
-      const hidden = hudEl.classList.toggle('hidden');
-      if (!hidden) {
-        for (const def of SLIDERS) {
-          const rec = ui[def.key];
-          if (!rec || rec.row.style.display === 'none') continue;
-          syncSliderRow(def);
-        }
-      }
+    } else if (k === 'p') {
+      if (!e.repeat) scaleAnimationSpeed(1 / 1.05);
+      e.preventDefault();
+    } else if (k === ',') {
+      if (!e.repeat) setCheckboxParam('wireframeEnabled', !params.wireframeEnabled);
+      e.preventDefault();
+    } else if (k === '.') {
+      if (!e.repeat) setCheckboxParam('shadowsEnabled', !params.shadowsEnabled);
       e.preventDefault();
     } else if (k === 'r') {
       resetAll();
@@ -8762,9 +8779,16 @@ void main() {
       yaw = CAM_DEFAULT.yaw; pitch = CAM_DEFAULT.pitch; camDist = CAM_DEFAULT.dist;
       rotXAngle = rotYAngle = rotZAngle = 0;
       autoRotBuf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-      for (const key of activeAnims) {
-        const st = animStates[key];
-        if (st) st.enabled = false;
+      for (const def of SLIDERS) {
+        const st = animStates[def.key];
+        if (!st) continue;
+        st.enabled = false;
+        st.speed = 0.150;
+        st.min = def.min;
+        st.max = def.max;
+        st.pos = clamp((params[def.key] - def.min) /
+                       (def.max - def.min), 0, 1);
+        st.dir = animationDir;
       }
       activeAnims.clear();
       setPalette(0);
@@ -9180,7 +9204,6 @@ void main() {
     u1i(U.u_ms_sqrtRr, params.ms_sqrtRr ? 1 : 0);
     u1i(U.u_ms_swap, params.ms_swap ? 1 : 0);
     u1i(U.u_ms_sphEnabled, params.ms_sphEnabled ? 1 : 0);
-    u1i(U.u_ms_customDE, params.ms_customDE ? 1 : 0);
 
     u1i(U.u_ax_initQuadray, params.ax_initQuadray ? 1 : 0);
     u1i(U.u_ax_absFirst, params.ax_absFirst ? 1 : 0);
@@ -9426,8 +9449,6 @@ void main() {
       u1f(U.u_k_folding, params.k_folding);
       u1f(U.u_k_b, params.k_b);
       u1f(U.u_k_minR05, params.k_minR05);
-      u1f(U.u_k_minR2p25, params.k_minR2p25);
-      u1f(U.u_k_maxR2, params.k_maxR2);
       u1f(U.u_k_scale1, params.k_scale1);
       u1f(U.u_k_scaleA1, params.k_scaleA1);
       u1f(U.u_k_scaleB1, params.k_scaleB1);
@@ -9464,7 +9485,6 @@ void main() {
 
       u1i(U.u_k_spheresEnabled, params.k_spheresEnabled ? 1 : 0);
       u1i(U.u_k_int32, params.k_int32 | 0);
-      u1i(U.u_k_int8X, params.k_int8X | 0);
     }
 
     /* ---- Menger family (32-57): shared uniforms ---- */
@@ -9510,10 +9530,19 @@ void main() {
     }
   }
 
+  /* A slider hidden by the current fractal must not keep the render loop
+     alive or keep changing its parameter in the background. */
+  function animationRowVisible(key) {
+    const rec = ui[key];
+    return !!rec && rec.row.style.display !== 'none';
+  }
+
   function hasActiveAnimations() {
     for (const key of activeAnims) {
       const st = animStates[key];
-      if (st && st.enabled && st.speed > 0 && Math.abs(st.max - st.min) > 1e-12) return true;
+      if (!st || !st.enabled || st.speed <= 0 ||
+          Math.abs(st.max - st.min) <= 1e-12) continue;
+      if (animationRowVisible(key)) return true;
     }
     return false;
   }
@@ -9583,12 +9612,13 @@ void main() {
     }
   }
   setPalette(0);
+  let loadedShare = false;
   if (location.search) {
-    try { applyShareParams(new URLSearchParams(location.search)); }
+    try { loadedShare = applyShareParams(new URLSearchParams(location.search)); }
     catch (e) { /* ignore malformed query strings */ }
   }
-  /* A URL that carries settings opens with the fractal unobstructed. */
-  if (location.search.length > 1) hudEl.classList.add('hidden');
+  /* Only a recognised share URL opens with the fractal unobstructed. */
+  if (loadedShare) hudEl.classList.add('hidden');
   requestRender();
 
 })();

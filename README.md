@@ -7,13 +7,15 @@
 | **Q** | Previous palette |
 | **W** | Next palette |
 | **A** | Toggle auto-rotate |
-| **H** | Pause / resume all animations |
+| **Space** | Pause / resume all animations |
 | **B** | Reverse animation direction (toggle) |
-| **L** | Animation speed ÷ 10 |
-| **Shift+L** | Animation speed × 10 |
+| **L** | Animation speed × 10 |
+| **K** | Animation speed ÷ 10 |
 | **O** | Increase all animation speeds × 1.05 |
-| **Shift+O** | Decrease all animation speeds ÷ 1.05 |
-| **U** | Show / hide HUD |
+| **P** | Decrease all animation speeds ÷ 1.05 |
+| **H** | Show / hide HUD |
+| **,** | Toggle wireframe |
+| **.** | Toggle shadows |
 | **R** | Reset all settings |
 | **Z** | Previous fractal |
 | **X** | Next fractal |
